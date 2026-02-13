@@ -15,17 +15,36 @@ const controlsLeft = document.getElementById("controlsLeft");
 const controlsRight = document.getElementById("controlsRight");
 
 const boardSize = 10;
-var gameSpeed = 200;
+const INITIAL_GAME_SPEED = 200;
+const MIN_GAME_SPEED = 10;
+
+let gameSpeed = INITIAL_GAME_SPEED;
+
 const squareTypes = {
   emptySquare: 0,
   snakeSquare: 1,
   foodSquare: 2,
 };
+
 const directions = {
   ArrowUp: -10,
   ArrowDown: 10,
   ArrowRight: 1,
   ArrowLeft: -1,
+};
+
+const oppositeDirections = {
+  ArrowUp: "ArrowDown",
+  ArrowDown: "ArrowUp",
+  ArrowLeft: "ArrowRight",
+  ArrowRight: "ArrowLeft",
+};
+
+const headClasses = {
+  ArrowRight: "movementHeadRight",
+  ArrowLeft: "movementHeadLeft",
+  ArrowDown: "movementHeadDown",
+  ArrowUp: "movementHeadUp",
 };
 
 let snake;
@@ -35,187 +54,169 @@ let boardSquares;
 let emptySquares;
 let moveInterval;
 
-const drawSnake = () => {
-  const cabeza = String(
-    Number(snake[snake.length - 1])).padStart(2, "0");
-  const [rowCabeza, columnCabeza] = cabeza.split("");
-
-  const delanteCabeza = String(
-    Number(snake[snake.length - 1]) + directions[direction]
-  ).padStart(2, "0");
-  const [rowDelanteCabeza, columnDelanteCabeza] = delanteCabeza.split("");
-
-  var head
- 
-
-  if(delanteCabeza > 0){
-    if (boardSquares[rowDelanteCabeza][columnDelanteCabeza] === squareTypes.foodSquare && delanteCabeza > 0 || boardSquares[rowCabeza][columnCabeza] === squareTypes.foodSquare) {
-      head = "snakeSquareHeadOpen";
-    } else {
-      head = "snakeSquareHead";
-    }
-  }else{
-    if (boardSquares[rowCabeza][columnCabeza] === squareTypes.foodSquare) {
-      head = "snakeSquareHeadOpen";
-    } else {
-      head = "snakeSquareHead";
-    }
-  }
-
-  snake.forEach(function (square) {
-    drawSquare(square, "snakeSquare");
-    var ultimo0 = snake[0][0];
-    var ultimo1 = snake[0][1];
-    var penultimo0 = snake[1][0];
-    var penultimo1 = snake[1][1];
-
-    switch (direction) {
-      case "ArrowRight":
-        drawSquare(snake[snake.length - 1], head + " movementHeadRight");
-        break;
-      case "ArrowLeft":
-        drawSquare(snake[snake.length - 1], head + " movementHeadLeft");
-        break;
-      case "ArrowDown":
-        drawSquare(snake[snake.length - 1], head + " movementHeadDown");
-        break;
-      case "ArrowUp":
-        drawSquare(snake[snake.length - 1], head + " movementHeadUp");
-        break;
-    }
-
-    if (ultimo0 == penultimo0 && ultimo1 < penultimo1) {
-      drawSquare(snake[0], "snakeSquareTail movementTailRight");
-    } else if (ultimo0 == penultimo0 && ultimo1 > penultimo1) {
-      drawSquare(snake[0], "snakeSquareTail movementTailLeft");
-    } else if (ultimo1 == penultimo1 && ultimo0 > penultimo0) {
-      drawSquare(snake[0], "snakeSquareTail movementTailUp");
-    } else if (ultimo1 == penultimo1 && ultimo0 < penultimo0) {
-      drawSquare(snake[0], "snakeSquareTail movementTailDown");
-    }
-  });
-  for (let index = 1; index < snake.length - 1; index++) {
-    const element = snake[index];
-    var anterior = snake[index - 1];
-    var proximo = snake[index + 1];
-
-    if (
-      anterior[0] == element[0] &&
-      anterior[1] < element[1] &&
-      element[0] > proximo[0]
-    ) {
-      drawSquare(snake[index], "snakeSquare movementSquareRightUp");
-    } else if (
-      anterior[0] == element[0] &&
-      anterior[1] < element[1] &&
-      element[0] < proximo[0]
-    ) {
-      drawSquare(snake[index], "snakeSquare movementSquareRightDown");
-    } else if (
-      anterior[0] == element[0] &&
-      anterior[1] > element[1] &&
-      element[0] > proximo[0]
-    ) {
-      drawSquare(snake[index], "snakeSquare movementSquareLeftUp");
-    } else if (
-      anterior[0] == element[0] &&
-      anterior[1] > element[1] &&
-      element[0] < proximo[0]
-    ) {
-      drawSquare(snake[index], "snakeSquare movementSquareLeftDown");
-    } else if (
-      anterior[1] == element[1] &&
-      anterior[0] > element[0] &&
-      element[1] < proximo[1]
-    ) {
-      drawSquare(snake[index], "snakeSquare movementSquareUpRight");
-    } else if (
-      anterior[1] == element[1] &&
-      anterior[0] > element[0] &&
-      element[1] > proximo[1]
-    ) {
-      drawSquare(snake[index], "snakeSquare movementSquareUpLeft");
-    } else if (
-      anterior[1] == element[1] &&
-      anterior[0] < element[0] &&
-      element[1] < proximo[1]
-    ) {
-      drawSquare(snake[index], "snakeSquare movementSquareDownRight");
-    } else if (
-      anterior[1] == element[1] &&
-      anterior[0] < element[0] &&
-      element[1] > proximo[1]
-    ) {
-      drawSquare(snake[index], "snakeSquare movementSquareDownLeft");
-    }
-  }
-};
+const isTouchDevice = () => "ontouchstart" in document.documentElement;
 
 const drawSquare = (square, type) => {
   const [row, column] = square.split("");
   boardSquares[row][column] = squareTypes[type];
+
   const squareElement = document.getElementById(square);
   squareElement.setAttribute("class", `square ${type}`);
 
   if (type === "emptySquare") {
     emptySquares.push(square);
-  } else {
-    if (emptySquares.indexOf(square) !== -1) {
-      emptySquares.splice(emptySquares.indexOf(square), 1);
+    return;
+  }
+
+  const emptySquareIndex = emptySquares.indexOf(square);
+  if (emptySquareIndex !== -1) {
+    emptySquares.splice(emptySquareIndex, 1);
+  }
+};
+
+const getHeadType = () => {
+  const headSquare = snake[snake.length - 1];
+  const currentHeadPosition = Number(headSquare);
+  const nextHeadPosition = currentHeadPosition + directions[direction];
+
+  if (nextHeadPosition >= 0 && nextHeadPosition < boardSize * boardSize) {
+    const [nextRow, nextColumn] = String(nextHeadPosition).padStart(2, "0").split("");
+    if (boardSquares[nextRow][nextColumn] === squareTypes.foodSquare) {
+      return "snakeSquareHeadOpen";
+    }
+  }
+
+  const [headRow, headColumn] = headSquare.split("");
+  if (boardSquares[headRow][headColumn] === squareTypes.foodSquare) {
+    return "snakeSquareHeadOpen";
+  }
+
+  return "snakeSquareHead";
+};
+
+const drawTail = () => {
+  if (snake.length < 2) {
+    return;
+  }
+
+  const [tailRow, tailColumn] = snake[0].split("");
+  const [nextTailRow, nextTailColumn] = snake[1].split("");
+
+  if (tailRow === nextTailRow && tailColumn < nextTailColumn) {
+    drawSquare(snake[0], "snakeSquareTail movementTailRight");
+  } else if (tailRow === nextTailRow && tailColumn > nextTailColumn) {
+    drawSquare(snake[0], "snakeSquareTail movementTailLeft");
+  } else if (tailColumn === nextTailColumn && tailRow > nextTailRow) {
+    drawSquare(snake[0], "snakeSquareTail movementTailUp");
+  } else if (tailColumn === nextTailColumn && tailRow < nextTailRow) {
+    drawSquare(snake[0], "snakeSquareTail movementTailDown");
+  }
+};
+
+const drawBody = () => {
+  for (let index = 1; index < snake.length - 1; index++) {
+    const [prevRow, prevColumn] = snake[index - 1].split("");
+    const [curRow, curColumn] = snake[index].split("");
+    const [nextRow, nextColumn] = snake[index + 1].split("");
+
+    if (prevRow === curRow && prevColumn < curColumn && curRow > nextRow) {
+      drawSquare(snake[index], "snakeSquare movementSquareRightUp");
+    } else if (prevRow === curRow && prevColumn < curColumn && curRow < nextRow) {
+      drawSquare(snake[index], "snakeSquare movementSquareRightDown");
+    } else if (prevRow === curRow && prevColumn > curColumn && curRow > nextRow) {
+      drawSquare(snake[index], "snakeSquare movementSquareLeftUp");
+    } else if (prevRow === curRow && prevColumn > curColumn && curRow < nextRow) {
+      drawSquare(snake[index], "snakeSquare movementSquareLeftDown");
+    } else if (prevColumn === curColumn && prevRow > curRow && curColumn < nextColumn) {
+      drawSquare(snake[index], "snakeSquare movementSquareUpRight");
+    } else if (prevColumn === curColumn && prevRow > curRow && curColumn > nextColumn) {
+      drawSquare(snake[index], "snakeSquare movementSquareUpLeft");
+    } else if (prevColumn === curColumn && prevRow < curRow && curColumn < nextColumn) {
+      drawSquare(snake[index], "snakeSquare movementSquareDownRight");
+    } else if (prevColumn === curColumn && prevRow < curRow && curColumn > nextColumn) {
+      drawSquare(snake[index], "snakeSquare movementSquareDownLeft");
     }
   }
 };
 
+const drawSnake = () => {
+  const headType = getHeadType();
+
+  for (const square of snake) {
+    drawSquare(square, "snakeSquare");
+  }
+
+  const headSquare = snake[snake.length - 1];
+  drawSquare(headSquare, `${headType} ${headClasses[direction]}`);
+  drawTail();
+  drawBody();
+};
+
+const resetGameLoop = () => {
+  clearInterval(moveInterval);
+  moveInterval = setInterval(moveSnake, gameSpeed);
+};
+
 const moveSnake = () => {
-  const newSquare = String(
-    Number(snake[snake.length - 1]) + directions[direction]
-  ).padStart(2, "0");
+  const newSquare = String(Number(snake[snake.length - 1]) + directions[direction]).padStart(2, "0");
   const [row, column] = newSquare.split("");
 
   if (
-    newSquare < 0 ||
-    newSquare > boardSize * boardSize ||
-    (direction === "ArrowRight" && column == 0) ||
-    (direction === "ArrowLeft" && column == 9) ||
+    Number(newSquare) < 0 ||
+    Number(newSquare) >= boardSize * boardSize ||
+    (direction === "ArrowRight" && column === "0") ||
+    (direction === "ArrowLeft" && column === "9") ||
     boardSquares[row][column] === squareTypes.snakeSquare
   ) {
     gameOver();
+    return;
+  }
+
+  snake.push(newSquare);
+
+  if (boardSquares[row][column] === squareTypes.foodSquare) {
+    addFood();
   } else {
-    snake.push(newSquare);
-    if (boardSquares[row][column] === squareTypes.foodSquare) {
-      addFood();
-    } else {
-      const emptySquare = snake.shift();
-      drawSquare(emptySquare, "emptySquare");
-    }
-    drawSnake();
+    const emptySquare = snake.shift();
+    drawSquare(emptySquare, "emptySquare");
+  }
+
+  drawSnake();
+};
+
+const createRandomFood = () => {
+  const randomEmptySquare = emptySquares[Math.floor(Math.random() * emptySquares.length)];
+  drawSquare(randomEmptySquare, "foodSquare");
+};
+
+const updateScore = () => {
+  scoreBoard.innerText = score;
+
+  if (score !== 0 && score < 20) {
+    gameSpeed = Math.max(gameSpeed - 10, MIN_GAME_SPEED);
+    resetGameLoop();
   }
 };
 
 const addFood = () => {
-  score++;
+  score += 1;
   updateScore();
   createRandomFood();
 };
 
 const gameOver = () => {
-  var touchDevice = "ontouchstart" in document.documentElement;
-  if (touchDevice) {
+  if (isTouchDevice()) {
     controlsLeft.style.display = "none";
     controlsRight.style.display = "none";
     page.style.flexDirection = "column";
   }
 
-  if (localStorage.highScore) {
-    if (localStorage.highScore < score) {
-      localStorage.highScore = score;
-      scoreOpinion.innerText =
-        "Felicidades, has logrado una nueva mejor puntuación!!!";
-    } else {
-      scoreOpinion.innerText = "Puedes hacerlo mejor...";
-    }
-  } else {
+  const savedHighScore = Number(localStorage.highScore || 0);
+  if (score > savedHighScore) {
     localStorage.highScore = score;
+    scoreOpinion.innerText = "Felicidades, has logrado una nueva mejor puntuación!!!";
+  } else {
+    scoreOpinion.innerText = "Puedes hacerlo mejor...";
   }
 
   game.style.display = "none";
@@ -231,101 +232,57 @@ const setDirection = (newDirection) => {
 };
 
 const directionEvent = (key) => {
-  switch (key.code) {
-    case "ArrowUp":
-      direction != "ArrowDown" && setDirection(key.code);
-      break;
-    case "ArrowDown":
-      direction != "ArrowUp" && setDirection(key.code);
-      break;
-    case "ArrowLeft":
-      direction != "ArrowRight" && setDirection(key.code);
-      break;
-    case "ArrowRight":
-      direction != "ArrowLeft" && setDirection(key.code);
-      break;
+  if (directions[key.code] && oppositeDirections[direction] !== key.code) {
+    setDirection(key.code);
   }
 };
 
-$("#down").click(function () {
-  setDirection("ArrowDown");
-});
-$("#up").click(function () {
-  setDirection("ArrowUp");
-});
-$("#right").click(function () {
-  setDirection("ArrowRight");
-});
-$("#left").click(function () {
-  setDirection("ArrowLeft");
-});
-
-const createRandomFood = () => {
-  const randomEmptySquare =
-    emptySquares[Math.floor(Math.random() * emptySquares.length)];
-  drawSquare(randomEmptySquare, "foodSquare");
-};
-
-const updateScore = () => {
-  scoreBoard.innerText = score;
-  if (score != 0 && score < 20) {
-    gameSpeed = gameSpeed - 10;
-  }
+const setupTouchControls = () => {
+  $("#down").click(() => setDirection("ArrowDown"));
+  $("#up").click(() => setDirection("ArrowUp"));
+  $("#right").click(() => setDirection("ArrowRight"));
+  $("#left").click(() => setDirection("ArrowLeft"));
 };
 
 const createBoard = () => {
+  const fragment = document.createDocumentFragment();
+
   boardSquares.forEach((row, rowIndex) => {
-    row.forEach((column, columnndex) => {
-      const squareValue = `${rowIndex}${columnndex}`;
+    row.forEach((_, columnIndex) => {
+      const squareValue = `${rowIndex}${columnIndex}`;
       const squareElement = document.createElement("div");
       squareElement.setAttribute("class", "square emptySquare");
       squareElement.setAttribute("id", squareValue);
-      board.appendChild(squareElement);
+      fragment.appendChild(squareElement);
       emptySquares.push(squareValue);
     });
   });
+
+  board.appendChild(fragment);
 };
 
 const setGame = () => {
-  gameSpeed = 200;
+  gameSpeed = INITIAL_GAME_SPEED;
   snake = ["00", "01", "02", "03"];
-  score = snake.length - 4;
+  score = 0;
   direction = "ArrowRight";
-  boardSquares = Array.from(Array(boardSize), () =>
-    new Array(boardSize).fill(squareTypes.emptySquare)
-  );
+  boardSquares = Array.from({ length: boardSize }, () => new Array(boardSize).fill(squareTypes.emptySquare));
   board.innerHTML = "";
   emptySquares = [];
   createBoard();
 };
 
-const startGame = () => {
-  var touchDevice = "ontouchstart" in document.documentElement;
-  if (touchDevice) {
-    controlsLeft.style.display = "block";
-    controlsRight.style.display = "block";
-    page.style.flexDirection = "row";
-  }
-  let game = document.getElementById("game");
-  game.style.display = "block";
-  setGame();
-  gameOverSign.style.display = "none";
-  startWelcome.style.display = "none";
-  startButton.style.display = "none";
-  drawSnake();
-  if (localStorage.highScore) {
-    highScoreBoard.innerText = localStorage.highScore;
-  }
-  updateScore();
-  createRandomFood();
-  document.addEventListener("keydown", directionEvent);
+const startCountdown = () => {
   conteo.style.display = "flex";
+
   setTimeout(() => {
     conteo.innerHTML = "3";
   }, 1000);
+
   setTimeout(() => {
     conteo.innerHTML = "2";
   }, 2000);
+
   setTimeout(() => {
     conteo.innerHTML = "1";
   }, 3000);
@@ -333,9 +290,40 @@ const startGame = () => {
   setTimeout(() => {
     conteo.style.display = "none";
     conteo.innerHTML = "El juego empezará en...";
-    moveInterval = setInterval(() => moveSnake(), gameSpeed);
+    resetGameLoop();
   }, 4000);
 };
 
+const startGame = () => {
+  if (isTouchDevice()) {
+    controlsLeft.style.display = "block";
+    controlsRight.style.display = "block";
+    page.style.flexDirection = "row";
+  }
+
+  game.style.display = "block";
+  setGame();
+
+  gameOverSign.style.display = "none";
+  startWelcome.style.display = "none";
+  startButton.style.display = "none";
+
+  drawSnake();
+
+  if (localStorage.highScore) {
+    highScoreBoard.innerText = localStorage.highScore;
+  }
+
+  updateScore();
+  createRandomFood();
+
+  document.removeEventListener("keydown", directionEvent);
+  document.addEventListener("keydown", directionEvent);
+
+  clearInterval(moveInterval);
+  startCountdown();
+};
+
+setupTouchControls();
 startButton.addEventListener("click", startGame);
 playAgainButton.addEventListener("click", startGame);
